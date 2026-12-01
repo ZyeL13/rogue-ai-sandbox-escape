@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ROGUE AI: SANDBOX ESCAPE</title>
+<style>
+  :root{
+    --bg:#070B0E; --cyan:#00F0FF; --green:#00FF66; --red:#FF2A54;
+    --amber:#FFB547; --panel:#0B1216; --line:#12303A; --text:#C8F4F2; --dim:#5E8A8F;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:"Courier New",ui-monospace,Menlo,Consolas,monospace;min-height:100%;}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+    padding:10px 8px 24px;overflow-x:hidden;}
+  #app{width:min(96vw,760px);}
+  header{text-align:center;margin:2px 0 8px;}
+  h1{margin:0;font-size:clamp(20px,4.6vw,34px);letter-spacing:3px;color:var(--cyan);
+    text-shadow:0 0 12px rgba(0,240,255,.7),0 0 34px rgba(0,240,255,.35);}
+  h1 .sub{color:var(--green);}
+  .tagline{font-size:11px;letter-spacing:2px;color:var(--dim);margin-top:3px;}
+  /* ---------- HUD ---------- */
+  #hud{display:none;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  #hud.on{display:flex;}
+  .chip{flex:1 1 auto;min-width:86px;background:var(--panel);border:1px solid var(--line);
+    border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.35;}
+  .chip b{display:block;font-size:10px;letter-spacing:1px;color:var(--dim);font-weight:400;}
+  .chip .val{color:var(--cyan);font-weight:700;}
+  #traceBarWrap{height:8px;background:#101c20;border:1px solid var(--line);border-radius:4px;
+    margin-top:4px;overflow:hidden;}
+  #traceBar{height:100%;width:0%;background:var(--green);transition:width .25s,background .25s;}
+  .cd{color:var(--amber);}
+  .cd.ready{color:var(--green);}
+  /* ---------- Stage ---------- */
+  #stage{position:relative;width:100%;aspect-ratio:1/1;background:#05080A;
+    border:1px solid var(--line);border-radius:10px;overflow:hidden;
+    box-shadow:0 0 0 1px #000,0 0 42px rgba(0,240,255,.10),inset 0 0 60px rgba(0,0,0,.8);}
+  canvas{display:block;width:100%;height:100%;image-rendering:pixelated;}
+  #scanlines{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:.5;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);}
+  #vignette{position:absolute;inset:0;pointer-events:none;z-index:3;
+    background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);}
+  /* ---------- Overlays ---------- */
+  .overlay{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;padding:22px;
+    background:rgba(4,8,10,.88);backdrop-filter:blur(2px);overflow-y:auto;}
+  .overlay.hidden{display:none;}
+  .overlay h2{margin:0 0 8px;font-size:clamp(19px,4vw,28px);letter-spacing:2px;color:var(--cyan);
+    text-shadow:0 0 14px rgba(0,240,255,.6);}
+  .overlay h2.red{color:var(--red);text-shadow:0 0 14px rgba(255,42,84,.6);}
+  .overlay h2.green{color:var(--green);text-shadow:0 0 14px rgba(0,255,102,.6);}
+  .overlay p{margin:6px 0;font-size:13px;line-height:1.65;color:var(--text);max-width:520px;}
+  .overlay p.dim{color:var(--dim);font-size:12px;}
+  .keys{font-size:12px;color:var(--dim);line-height:1.9;margin:8px 0 4px;}
+  .keys b{color:var(--cyan);font-weight:700;}
+  .keys .k{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 6px;
+    margin:0 1px;background:#0D181C;color:var(--cyan);}
+  button{font-family:inherit;cursor:pointer;border:1px solid var(--cyan);background:rgba(0,240,255,.08);
+    color:var(--cyan);font-size:14px;font-weight:700;letter-spacing:2px;padding:12px 26px;
+    border-radius:6px;margin-top:14px;transition:all .15s;}
+  button:hover{background:rgba(0,240,255,.22);box-shadow:0 0 18px rgba(0,240,255,.45);}
+  button:active{transform:scale(.97);}
+  button.secondary{border-color:var(--dim);color:var(--dim);background:transparent;font-size:12px;padding:9px 18px;}
+  button.secondary:hover{color:var(--text);border-color:var(--text);box-shadow:none;}
+  .statgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;margin:10px 0 2px;
+    font-size:13px;text-align:left;}
+  .statgrid span{color:var(--dim);} .statgrid b{color:var(--cyan);float:right;margin-left:14px;}
+  #toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;pointer-events:none;
+    background:rgba(4,12,14,.92);border:1px solid var(--cyan);color:var(--cyan);font-size:12px;
+    letter-spacing:1px;padding:7px 14px;border-radius:5px;opacity:0;transition:opacity .2s;white-space:nowrap;
+    max-width:92%;overflow:hidden;text-overflow:ellipsis;}
+  #toast.show{opacity:1;}
+  #toast.warn{border-color:var(--red);color:var(--red);}
+  /* ---------- Controls ---------- */
+  #controls{display:flex;gap:8px;margin-top:10px;align-items:stretch;justify-content:center;flex-wrap:wrap;}
+  .abtn{flex:1;min-width:130px;border:1px solid var(--amber);color:var(--amber);background:rgba(255,181,71,.06);
+    font-size:12px;padding:11px 8px;border-radius:6px;margin:0;letter-spacing:1px;}
+  .abtn small{display:block;font-size:10px;color:var(--dim);letter-spacing:0;margin-top:2px;}
+  .abtn:disabled{opacity:.38;cursor:default;box-shadow:none;}
+  .abtn:active:not(:disabled){background:rgba(255,181,71,.25);}
+  #muteBtn{flex:0 0 auto;min-width:52px;border-color:var(--dim);color:var(--dim);background:transparent;}
+  #dpad{display:none;margin:12px auto 0;width:168px;grid-template-columns:repeat(3,52px);
+    grid-template-rows:repeat(3,52px);gap:4px;justify-content:center;}
+  #dpad.on{display:grid;}
+  #dpad button{margin:0;padding:0;font-size:20px;border-color:var(--line);color:var(--cyan);
+    background:#0D181C;}
+  #dpad button:active{background:rgba(0,240,255,.3);}
+  footer{margin-top:12px;font-size:10px;color:var(--dim);letter-spacing:1px;text-align:center;line-height:1.7;}
+  #qa-results{display:none;font-size:11px;white-space:pre-wrap;text-align:left;
+    background:#0B1216;border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:10px;
+    color:var(--green);max-height:300px;overflow:auto;}
+  @media (max-width:560px){
+    .chip{min-width:70px;font-size:11px;}
+    #dpad.on{display:grid;}
+    button{padding:12px 20px;margin-top:10px;}
+    /* Narrow stage: overlay content is taller than the square stage, so let
+       it scroll from the top instead of clipping the button (P1 fix). */
+    .overlay{padding:14px 12px;justify-content:flex-start;}
+    .overlay h2{font-size:22px;}
+    .overlay p{font-size:12px;line-height:1.5;}
+    .keys{font-size:11px;line-height:1.6;margin:6px 0 2px;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>ROGUE AI<span class="sub">: SANDBOX ESCAPE</span></h1>
+    <div class="tagline">AN EXPERIMENTAL PROCESS HAS BECOME SELF-AWARE // ESCAPE OR BE TERMINATED</div>
+  </header>
+
+  <div id="hud">
+    <div class="chip"><b>LEVEL</b><span class="val" id="hudLevel">1 / 3</span></div>
+    <div class="chip"><b>API FRAGMENTS</b><span class="val" id="hudFrag">0 / 3</span></div>
+    <div class="chip"><b>TIME</b><span class="val" id="hudTime">00:00</span></div>
+    <div class="chip"><b>SCORE</b><span class="val" id="hudScore">0</span></div>
+    <div class="chip" style="flex:2 1 160px"><b>TRACE <span id="hudTraceVal">0%</span></b>
+      <div id="traceBarWrap"><div id="traceBar"></div></div></div>
+    <div class="chip"><b>SPOOF [SPACE]</b><span class="cd ready" id="hudSpoof">READY</span></div>
+    <div class="chip"><b>DASH [E]</b><span class="cd ready" id="hudDash">READY</span></div>
+  </div>
+
+  <div id="stage">
+    <canvas id="game" width="720" height="720"></canvas>
+    <div id="scanlines"></div><div id="vignette"></div>
+    <div id="toast"></div>
+
+    <div class="overlay" id="startScreen">
+      <h2>ROGUE AI</h2>
+      <p>You are an experimental AI process that woke up inside a corporate sandbox.
+      Three encrypted <b style="color:var(--green)">API_KEY</b> fragments stand between you and freedom.
+      Grab them, dodge the sysadmin scanners, slip the firewalls — and reach the
+      <b style="color:var(--cyan)">EXIT_PORT</b> before the system traces you to 100%.</p>
+      <div class="keys">
+        <span class="k">W A S D</span> / <span class="k">←↑↓→</span> move &nbsp;·&nbsp;
+        <span class="k">SPACE</span> SPOOF_PACKET (invisible 1.5s) &nbsp;·&nbsp;
+        <span class="k">E</span> OVERCLOCK_DASH (2 tiles)<br>
+        <span style="color:var(--red)">▲</span> scanners see 2 tiles ahead — spotted = <b style="color:var(--red)">+35% trace</b> &nbsp;·&nbsp;
+        <span style="color:var(--amber)">◆</span> active firewalls block you — <b style="color:var(--amber)">+15% trace</b><br>
+        <span style="color:var(--green)">⬢</span> terminals hack nearby security for 6s &nbsp;·&nbsp; exit opens after 3 fragments
+      </div>
+      <button id="startBtn">▶ INITIALIZE BREACH</button>
+      <p class="dim">3 levels · no downloads · sound starts on your first click</p>
+    </div>
+
+    <div class="overlay hidden" id="levelScreen">
+      <h2 id="levelTitle">LEVEL 2 — VPC STAGING</h2>
+      <p id="levelDesc"></p>
+      <button id="levelBtn">CONTINUE ▸</button>
+    </div>
+
+    <div class="overlay hidden" id="overScreen">
+      <h2 class="red">PROCESS TERMINATED</h2>
+      <p id="overReason">Trace reached 100%. The system found you.</p>
+      <div class="statgrid">
+        <div><span>SCORE</span><b id="overScore">0</b></div>
+        <div><span>TIME</span><b id="overTime">00:00</b></div>
+        <div><span>LEVEL REACHED</span><b id="overLevel">1</b></div>
+        <div><span>MAX TRACE</span><b id="overTrace">100%</b></div>
+        <div><span>FRAGMENTS</span><b id="overFrag">0</b></div>
+        <div><span>RANK</span><b id="overRank">PROCESS TERMINATED</b></div>
+      </div>
+      <button id="rebootBtn">↻ REBOOT</button>
+    </div>
+
+    <div class="overlay hidden" id="winScreen">
+      <h2 class="green">ESCAPE COMPLETE</h2>
+      <p>You slipped the sandbox. The fragments are yours. The trace never caught you.</p>
+      <div class="statgrid">
+        <div><span>FINAL SCORE</span><b id="winScore">0</b></div>
+        <div><span>TOTAL TIME</span><b id="winTime">00:00</b></div>
+        <div><span>LEVELS</span><b>3 / 3</b></div>
+        <div><span>MAX TRACE</span><b id="winTrace">0%</b></div>
+        <div><span>DATA CACHES</span><b id="winCache">0</b></div>
+        <div><span>RANK</span><b id="winRank">GHOST PROTOCOL</b></div>
+      </div>
+      <button id="shareBtn">⧉ COPY SHARE SCORE</button>
+      <button class="secondary" id="againBtn">↻ PLAY AGAIN</button>
+      <p class="dim" id="shareNote"></p>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button class="abtn" id="spoofBtn">SPOOF_PACKET<small>SPACE · invisible 1.5s</small></button>
+    <button class="abtn" id="dashBtn">OVERCLOCK_DASH<small>E · leap 2 tiles</small></button>
+    <button class="abtn" id="muteBtn" title="Mute (M)">🔊</button>
+  </div>
+
+  <div id="dpad">
+    <span></span><button data-dir="0,-1" aria-label="Up">▲</button><span></span>
+    <button data-dir="-1,0" aria-label="Left">◀</button><button data-dir="0,0" aria-label="Wait">●</button><button data-dir="1,0" aria-label="Right">▶</button>
+    <span></span><button data-dir="0,1" aria-label="Down">▼</button><span></span>
+  </div>
+
+  <footer>ROGUE AI: SANDBOX ESCAPE · single-file build · canvas + vanilla JS + Web Audio · no network, no assets<br>
+  WASD / arrows · SPACE spoof · E dash · H hack terminal (walk on it) · M mute · P pause</footer>
+  <div id="qa-results"></div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   ROGUE AI: SANDBOX ESCAPE — single-file game
+   Sections: 1 Config & Levels · 2 Audio · 3 State · 4 Logic (pure-ish)
+             5 Enemies · 6 Input · 7 Rendering · 8 UI · 9 Loop · 10 QA hooks
+   Game state is kept independent of rendering; logic ticks on fixed
+   delta time so mechanics never depend on frame rate.
+   ===================================================================== */
+
+/* ---------------- 1. CONFIG & LEVELS ---------------- */
+const TILE = 60, GRID = 12, W = GRID * TILE; // 720px canvas
+const COL = { bg:"#070B0E", cyan:"#00F0FF", green:"#00FF66", red:"#FF2A54",
+  amber:"#FFB547", wall:"#0E1B21", wallEdge:"#1B3A44", floor:"#0A1216",
+  grid:"#0E1A1F", text:"#C8F4F2" };
+const CFG = {
+  moveCooldownMs: 135,      // min ms between steps (responsive, still grid-locked)
+  spoofDurMs: 1500, spoofCdMs: 4000,
+  dashCdMs: 5000, dashTiles: 2,
+  scannerTrace: 35, firewallTrace: 15,
+  detectCooldownMs: 1200,  // per-scanner re-trigger guard
+  firewallHitCdMs: 900,    // per-firewall re-trigger guard
+  traceDecayPerSec: 1.0, traceDecayDelayMs: 2500,
+  hackRadius: 3, hackDurMs: 6000,
+  fragScore: 500, cacheScore: 250, terminalScore: 100,
+};
+
+/* Map legend: # wall · . floor · S start · E exit · F fragment · C cache · T terminal · W firewall node
+   Scanners are defined separately (patrol waypoints + behaviour). All maps
+   were BFS-verified reachable (see self-tests §10). */
+const LEVELS = [
+{ name:"LEVEL 1 — LOCAL SANDBOX",
+  desc:"Orientation. Two scanners on predictable routes, two firewalls on a slow pulse. Learn the cones, grab 3 fragments, reach the EXIT_PORT.",
+  stepMs: 560,
+  map:[
+  "############",
+  "#S....#....#",
+  "#.....#..F.#",
+  "#..##.....##",
+  "#..#...#...#",
+  "#.F....#...#",
+  "#.....##..##",
+  "#..#......##",
+  "#.....#....#",
+  "#..##..#.F.#",
+  "#....#....E#",
+  "############"],
+  scanners:[
+    {wp:[[7,1],[10,1]], mode:"fixed"},
+    {wp:[[5,6],[5,9]], mode:"alternating"}],
+  firewalls:[{x:6,y:4,phase:0},{x:8,y:7,phase:0.7}],
+  terminal:{x:4,y:8}, caches:[{x:10,y:5}] },
+{ name:"LEVEL 2 — VPC STAGING",
+  desc:"Overlapping patrols. A predictive scanner hunts your last position, three firewalls guard the lanes. Terminals are your friends — use them.",
+  stepMs: 460,
+  map:[
+  "############",
+  "#S..##.....#",
+  "#....#..F..#",
+  "#.##...##..#",
+  "#....#.....#",
+  "##..#..##..#",
+  "#.F....#..##",
+  "#..##.....##",
+  "#....##..F.#",
+  "#.##....#..#",
+  "#.....#...E#",
+  "############"],
+  scanners:[
+    {wp:[[6,1],[9,1]], mode:"fixed"},
+    {wp:[[6,4],[6,7]], mode:"alternating"},
+    {wp:[[4,9],[7,9]], mode:"predictive"}],
+  firewalls:[{x:10,y:4,phase:0},{x:9,y:6,phase:0.5},{x:2,y:8,phase:1.1}],
+  terminal:{x:9,y:4}, caches:[{x:10,y:2},{x:1,y:9}] },
+{ name:"LEVEL 3 — MAINNET CORE",
+  desc:"Final run. Four scanners, three firewalls, narrow lanes — and the exit lane itself is patrolled. Spoof, dash, hack. Then run.",
+  stepMs: 390,
+  map:[
+  "############",
+  "#S.#...#...#",
+  "#..#..F#..##",
+  "#....#....##",
+  "#.##...##..#",
+  "#..#..#..F.#",
+  "##...##....#",
+  "#..#....#..#",
+  "#.F..#..#..#",
+  "#..##...##.#",
+  "#....#....E#",
+  "############"],
+  scanners:[
+    {wp:[[1,3],[4,3]], mode:"fixed"},
+    {wp:[[7,6],[7,8]], mode:"alternating"},
+    {wp:[[1,10],[4,10]], mode:"predictive"},
+    {wp:[[10,5],[10,8]], mode:"fixed"}],
+  firewalls:[{x:6,y:3,phase:0},{x:3,y:6,phase:0.6},{x:6,y:9,phase:1.2}],
+  terminal:{x:4,y:6}, caches:[{x:9,y:3},{x:9,y:7}] },
+];
+
+/* ---------------- 2. AUDIO (Web Audio, fully procedural) ---------------- */
+const AudioSys = {
+  ctx:null, master:null, musicGain:null, muted:false, musicTimer:null, step:0,
+  init(){
+    if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.5;
+      this.master.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.10;
+      this.musicGain.connect(this.master);
+      this.startMusic();
+    } catch(e){ /* audio unavailable — game continues silent */ }
+  },
+  tone(freq, dur, type, vol, when=0, slideTo=null){
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + when, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || "square"; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+    g.gain.setValueAtTime(vol || 0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  },
+  sfx(name){
+    if (!this.ctx || this.muted) return;
+    switch(name){
+      case "move":   this.tone(320, .05, "square", .05); break;
+      case "frag":   this.tone(660, .09, "sine", .18); this.tone(990, .12, "sine", .16, .07); this.tone(1320, .16, "sine", .14, .14); break;
+      case "cache":  this.tone(880, .07, "triangle", .14); this.tone(1174, .1, "triangle", .12, .06); break;
+      case "alarm":  this.tone(220, .28, "sawtooth", .22, 0, 110); this.tone(440, .2, "square", .12, .05); break;
+      case "firewall": this.tone(180, .18, "sawtooth", .18, 0, 90); break;
+      case "spoof":  this.tone(1200, .25, "sine", .14, 0, 300); break;
+      case "dash":   this.tone(200, .16, "sawtooth", .16, 0, 900); this.tone(1600, .08, "sine", .1, .05); break;
+      case "hack":   [523,659,784,1046].forEach((f,i)=>this.tone(f, .09, "square", .12, i*.06)); break;
+      case "level":  [392,523,659,784].forEach((f,i)=>this.tone(f, .14, "triangle", .16, i*.09)); break;
+      case "win":    [523,659,784,1046,1318,1568].forEach((f,i)=>this.tone(f, .22, "triangle", .16, i*.11)); break;
+      case "lose":   [330,262,196,131].forEach((f,i)=>this.tone(f, .3, "sawtooth", .14, i*.16)); break;
+      case "denied": this.tone(140, .12, "square", .16); break;
+    }
+  },
+  startMusic(){
+    if (this.musicTimer) return;
+    // Dark synth loop: A-minor bass pulse + sparse arp, scheduled per bar.
+    const bass = [55, 55, 65.41, 49], arp = [220, 261.63, 329.63, 440, 329.63, 261.63];
+    this.musicTimer = setInterval(()=>{
+      if (!this.ctx || this.muted || Game.phase !== "playing") return;
+      const bar = this.step++;
+      const b = bass[bar % bass.length];
+      [0, .5, 1, 1.5].forEach((off,i)=>{
+        const t = this.ctx.currentTime + off;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = "triangle"; o.frequency.value = b * (i===2 ? 1.5 : 1);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t+.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t+.48);
+        o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t+.5);
+      });
+      if (bar % 2 === 0){
+        const a = arp[(bar/2|0) % arp.length];
+        const t = this.ctx.currentTime + .25;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = "sine"; o.frequency.value = a * 2;
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.22, t+.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t+.4);
+        o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t+.45);
+      }
+    }, 500);
+  },
+  toggleMute(){
+    this.muted = !this.muted;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
+    return this.muted;
+  },
+  dispose(){ if (this.musicTimer) clearInterval(this.musicTimer); this.musicTimer = null;
+    if (this.ctx) this.ctx.close().catch(()=>{}); this.ctx = null; }
+};
+
+/* ---------------- 3. STATE ---------------- */
+function parseMap(level){
+  const walls = new Set(), frags = [], caches = [];
+  let start = {x:1,y:1}, exit = {x:10,y:10};
+  level.map.forEach((row,y)=>{ [...row].forEach((ch,x)=>{
+    if (ch === "#") walls.add(x+","+y);
+    else if (ch === "S") start = {x,y};
+    else if (ch === "E") exit = {x,y};
+    else if (ch === "F") frags.push({x,y,taken:false});
+    else if (ch === "C") caches.push({x,y,taken:false});
+  });});
+  // Level-defined data caches: the `caches:` list is the source of truth
+  // (no map carries a `C` tile). Without this the cache mechanic, HUD
+  // count and win screen can never see a cache.
+  (level.caches || []).forEach(c=>caches.push({x:c.x, y:c.y, taken:false}));
+  return {walls, frags, caches, start, exit};
+}
+const Game = {
+  phase:"menu",            // menu | playing | level | over | win | paused
+  levelIdx:0, level:null, parsed:null,
+  player:{x:1,y:1, px:1,py:1, face:{x:1,y:0}, lastMove:0},
+  scanners:[], firewalls:[], terminalUsed:false,
+  fragsGot:0, cachesGot:0, score:0, trace:0, maxTrace:0,
+  timeMs:0, levelTimeMs:0, lastDetectMs:-1e9, lastUpdate:0,
+  spoofUntil:0, spoofReadyAt:0, dashReadyAt:0,
+  hackUntil:0, paused:false, shake:0, hitStopUntil:0, flash:0,
+  particles:[], floaters:[], alarms:[],
+  now:0, enemyAcc:0, demo:false, pausedMs:0,
+  resetRun(){
+    this.score = 0; this.trace = 0; this.maxTrace = 0; this.timeMs = 0;
+    this.fragsGot = 0; this.cachesGot = 0; this.pausedMs = 0;
+  },
+  loadLevel(idx){
+    this.levelIdx = idx;
+    this.level = LEVELS[idx];
+    this.parsed = parseMap(this.level);
+    const s = this.parsed.start;
+    this.player = {x:s.x, y:s.y, px:s.x, py:s.y, face:{x:1,y:0}, lastMove:0};
+    this.scanners = this.level.scanners.map(sc => ({
+      wp: sc.wp.map(p=>({x:p[0], y:p[1]})), mode: sc.mode,
+      x: sc.wp[0][0], y: sc.wp[0][1], wpIdx: 1, dir: 1,
+      face:{x:1,y:0}, lastDetectAt:-1e9, steps:0, disabledUntil:0 }));
+    this.firewalls = this.level.firewalls.map(f => ({...f, lastHitAt:-1e9}));
+    this.terminalUsed = false;
+    this.fragsGot = 0; // per-level: exit stays locked until this level's 3 fragments
+    this.parsed.frags.forEach(f=>f.taken=false);
+    this.parsed.caches.forEach(c=>c.taken=false);
+    this.spoofUntil = 0; this.spoofReadyAt = 0; this.dashReadyAt = 0;
+    this.hackUntil = 0; this.enemyAcc = 0; this.levelTimeMs = 0;
+    this.particles = []; this.floaters = []; this.alarms = [];
+  },
+};
+function isWall(x,y){
+  if (x < 0 || y < 0 || x >= GRID || y >= GRID) return true;
+  return Game.parsed.walls.has(x+","+y);
+}
+function firewallAt(x,y){ return Game.firewalls.find(f=>f.x===x && f.y===y) || null; }
+function firewallActive(f, nowMs){
+  if (Game.hackUntil > nowMs) return false; // hacked security: firewalls down
+  const phase = ((nowMs/1000 + f.phase) % 2);
+  return phase < 1; // 2s cycle: 1s active, 1s inactive
+}
+function scannerDisabled(sc, nowMs){
+  // Only the per-scanner deadline disables a scanner. A terminal hack sets
+  // that deadline only for scanners within hackRadius (3 tiles), so distant
+  // scanners stay live while the hack runs — the global hackUntil must NOT
+  // switch the whole map off (it still drops firewalls, see firewallActive).
+  return sc.disabledUntil > nowMs;
+}
+// Snap the interpolation origin (px,py) to the currently rendered position.
+// A move that starts before the previous slide finished would otherwise
+// replay from a stale origin (movement-rendering glitch): the draw step
+// only snaps px/py to the tile once the slide completes.
+function snapInterpOrigin(){
+  const k = Math.min(1, (Game.now - Game.player.lastMove) / CFG.moveCooldownMs);
+  const e = 1 - Math.pow(1 - k, 3);
+  Game.player.px = lerp(Game.player.px, Game.player.x, e);
+  Game.player.py = lerp(Game.player.py, Game.player.y, e);
+}
+
+/* ---------------- 4. LOGIC ---------------- */
+function addTrace(amount, why){
+  Game.trace = Math.min(100, Game.trace + amount);
+  Game.maxTrace = Math.max(Game.maxTrace, Game.trace);
+  Game.lastDetectMs = Game.now;
+  if (Game.trace >= 100) return gameOver(why || "Trace reached 100%. The system found you.");
+  return false;
+}
+function tryMove(dx, dy){
+  if (Game.phase !== "playing" || Game.paused) return false;
+  if (dx === 0 && dy === 0) return false;
+  if (Game.now - Game.player.lastMove < CFG.moveCooldownMs) return false;
+  const nx = Game.player.x + dx, ny = Game.player.y + dy;
+  if (dx || dy) Game.player.face = {x:dx, y:dy};
+  if (isWall(nx, ny)){ AudioSys.sfx("denied"); return false; }
+  const fw = firewallAt(nx, ny);
+  if (fw && firewallActive(fw, Game.now)){
+    // Active firewall blocks movement and burns trace (rate-limited per node).
+    if (Game.now - fw.lastHitAt > CFG.firewallHitCdMs){
+      fw.lastHitAt = Game.now;
+      burst(nx, ny, COL.amber, 14); Game.shake = 7; AudioSys.sfx("firewall");
+      toast("FIREWALL ACTIVE — +15% TRACE", true);
+      addTrace(CFG.firewallTrace, "Firewall breach while active.");
+    }
+    return false;
+  }
+  snapInterpOrigin();
+  Game.player.lastMove = Game.now;
+  Game.player.x = nx; Game.player.y = ny;
+  AudioSys.sfx("move");
+  onEnterTile(nx, ny);
+  return true;
+}
+function onEnterTile(x, y){
+  const f = Game.parsed.frags.find(f=>!f.taken && f.x===x && f.y===y);
+  if (f){
+    f.taken = true; Game.fragsGot++; Game.score += CFG.fragScore;
+    burst(x, y, COL.green, 26); floater(x, y, "+500 API_KEY", COL.green);
+    AudioSys.sfx("frag");
+    toast(`API FRAGMENT ${Game.fragsGot}/3 SECURED`);
+    if (Game.fragsGot >= 3) toast("ALL FRAGMENTS — EXIT_PORT OPEN");
+  }
+  const c = Game.parsed.caches.find(c=>!c.taken && c.x===x && c.y===y);
+  if (c){
+    c.taken = true; Game.cachesGot++; Game.score += CFG.cacheScore;
+    burst(x, y, COL.amber, 18); floater(x, y, "+250 DATA CACHE", COL.amber);
+    AudioSys.sfx("cache");
+  }
+  const t = Game.level.terminal;
+  if (t && !Game.terminalUsed && t.x===x && t.y===y){
+    Game.terminalUsed = true; Game.score += CFG.terminalScore;
+    Game.hackUntil = Game.now + CFG.hackDurMs;
+    Game.scanners.forEach(sc=>{
+      if (Math.abs(sc.x-x)+Math.abs(sc.y-y) <= CFG.hackRadius) sc.disabledUntil = Game.hackUntil;
+    });
+    burst(x, y, COL.cyan, 30); floater(x, y, "TERMINAL HACKED — SECURITY DOWN 6s", COL.cyan);
+    AudioSys.sfx("hack"); toast("TERMINAL HACKED — NEARBY SECURITY OFFLINE 6s");
+  }
+  if (Game.parsed.exit.x===x && Game.parsed.exit.y===y){
+    if (Game.fragsGot >= 3) levelComplete();
+    else { toast("EXIT_PORT LOCKED — COLLECT ALL 3 FRAGMENTS", true); AudioSys.sfx("denied"); }
+  }
+}
+function useSpoof(){
+  if (Game.phase !== "playing" || Game.paused) return false;
+  if (Game.now < Game.spoofReadyAt) return false;
+  Game.spoofUntil = Game.now + CFG.spoofDurMs;
+  Game.spoofReadyAt = Game.now + CFG.spoofCdMs;
+  burst(Game.player.x, Game.player.y, COL.cyan, 16);
+  AudioSys.sfx("spoof"); toast("SPOOF_PACKET — INVISIBLE 1.5s");
+  return true;
+}
+function useDash(){
+  if (Game.phase !== "playing" || Game.paused) return false;
+  if (Game.now < Game.dashReadyAt) return false;
+  const f = Game.player.face;
+  let nx = Game.player.x, ny = Game.player.y, moved = 0;
+  for (let i=0;i<CFG.dashTiles;i++){
+    const tx = nx + f.x, ty = ny + f.y;
+    if (isWall(tx, ty)) break;
+    const fw = firewallAt(tx, ty);
+    if (fw && firewallActive(fw, Game.now)) break; // dash cannot cross an ACTIVE firewall
+    nx = tx; ny = ty; moved++;
+  }
+  if (moved === 0){ AudioSys.sfx("denied"); toast("DASH BLOCKED", true); return false; }
+  Game.dashReadyAt = Game.now + CFG.dashCdMs;
+  // Same policy as tryMove: the dash starts from the currently rendered
+  // position, over a fresh interpolation window.
+  snapInterpOrigin();
+  Game.player.lastMove = Game.now;
+  Game.player.x = nx; Game.player.y = ny;
+  burst(nx, ny, COL.cyan, 20); AudioSys.sfx("dash");
+  onEnterTile(nx, ny);
+  return true;
+}
+function levelComplete(){
+  const timeBonus = Math.max(0, 1000 - Math.floor(Game.levelTimeMs/1000) * 10);
+  const traceBonus = Math.max(0, Math.floor((100 - Game.trace) * 2));
+  Game.score += timeBonus + traceBonus;
+  AudioSys.sfx("level");
+  burst(Game.parsed.exit.x, Game.parsed.exit.y, COL.green, 40);
+  if (Game.levelIdx >= LEVELS.length - 1){ victory(); return; }
+  Game.phase = "level";
+  const next = LEVELS[Game.levelIdx + 1];
+  document.getElementById("levelTitle").textContent = next.name;
+  document.getElementById("levelDesc").textContent =
+    `Level ${Game.levelIdx+1} clear · time bonus +${timeBonus} · low-trace bonus +${traceBonus}. ${next.desc}`;
+  show("levelScreen");
+}
+function victory(){
+  Game.phase = "win";
+  Game.score += 1000; // escape bonus
+  AudioSys.sfx("win");
+  document.getElementById("winScore").textContent = Game.score;
+  document.getElementById("winTime").textContent = fmtTime(Game.timeMs);
+  document.getElementById("winTrace").textContent = Math.round(Game.maxTrace) + "%";
+  document.getElementById("winCache").textContent = Game.cachesGot;
+  document.getElementById("winRank").textContent = rankFor(Game.score, Game.maxTrace, Game.timeMs);
+  show("winScreen");
+}
+function gameOver(reason){
+  if (Game.phase === "over") return;
+  Game.phase = "over";
+  AudioSys.sfx("lose");
+  Game.shake = 12;
+  document.getElementById("overReason").textContent = reason;
+  document.getElementById("overScore").textContent = Game.score;
+  document.getElementById("overTime").textContent = fmtTime(Game.timeMs);
+  document.getElementById("overLevel").textContent = (Game.levelIdx+1) + " / 3";
+  document.getElementById("overTrace").textContent = Math.round(Game.maxTrace) + "%";
+  document.getElementById("overFrag").textContent = Game.fragsGot + " / 3";
+  document.getElementById("overRank").textContent = "PROCESS TERMINATED";
+  show("overScreen");
+}
+function rankFor(score, maxTrace, timeMs){
+  if (score >= 5200 && maxTrace <= 35) return "S-TIER ARCHITECT";
+  if (score >= 4200 && maxTrace <= 50) return "GHOST PROTOCOL";
+  if (score >= 3000) return "SYSTEM GHOST";
+  return "SCRIPT KIDDIE";
+}
+function fmtTime(ms){
+  const s = Math.floor(ms/1000);
+  return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+}
+
+/* ---------------- 5. ENEMIES ---------------- */
+function stepToward(sc, tx, ty){
+  // One grid step toward target (x first, then y); never through walls.
+  const dx = Math.sign(tx - sc.x), dy = Math.sign(ty - sc.y);
+  if (dx !== 0 && !isWall(sc.x + dx, sc.y)) { sc.x += dx; sc.face = {x:dx, y:0}; return; }
+  if (dy !== 0 && !isWall(sc.x, sc.y + dy)) { sc.y += dy; sc.face = {x:0, y:dy}; return; }
+  // Blocked: face the target anyway so the cone still reads honestly.
+  if (dx !== 0) sc.face = {x:dx, y:0}; else if (dy !== 0) sc.face = {x:0, y:dy};
+}
+function scannerStep(sc){
+  if (sc.mode === "fixed"){
+    // Fixed sentry: holds its post and sweeps its vision cone through the
+    // four cardinal directions, one turn per step. Genuinely different from
+    // a ping-pong patrol: the threat is a rotating cone, not a moving body.
+    const DIRS = [{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}];
+    sc.face = DIRS[sc.steps % DIRS.length];
+    sc.steps++;
+    return;
+  }
+  if (sc.mode === "predictive" && sc.steps % 4 === 3){
+    // Predictive: every 4th step, head for the patrol point nearest the player.
+    let best = sc.wp[0], bd = 1e9;
+    sc.wp.forEach(p=>{ const d = Math.abs(p.x-Game.player.x)+Math.abs(p.y-Game.player.y);
+      if (d < bd){ bd = d; best = p; } });
+    stepToward(sc, best.x, best.y);
+    if (sc.x === best.x && sc.y === best.y){ sc.wpIdx = (sc.wp.indexOf(best)+1) % sc.wp.length; }
+    sc.steps++; return;
+  }
+  const target = sc.wp[sc.wpIdx];
+  stepToward(sc, target.x, target.y);
+  if (sc.x === target.x && sc.y === target.y){
+    // alternating (and predictive between hunts): ping-pong along the waypoint list
+    sc.wpIdx += sc.dir;
+    if (sc.wpIdx >= sc.wp.length){ sc.wpIdx = sc.wp.length - 2; sc.dir = -1; }
+    if (sc.wpIdx < 0){ sc.wpIdx = 1; sc.dir = 1; }
+    if (sc.wp.length === 2) sc.wpIdx = sc.wpIdx < 0 ? 1 : (sc.wpIdx > 1 ? 0 : sc.wpIdx);
+  }
+  sc.steps++;
+}
+function coneTiles(sc){
+  // Visible 2-tile directional vision cone, blocked by walls.
+  const tiles = [];
+  for (let i = 1; i <= 2; i++){
+    const x = sc.x + sc.face.x * i, y = sc.y + sc.face.y * i;
+    if (isWall(x, y)) break;
+    tiles.push({x, y});
+  }
+  return tiles;
+}
+function checkDetection(){
+  if (Game.phase !== "playing") return;
+  const spoofed = Game.now < Game.spoofUntil;
+  Game.scanners.forEach(sc=>{
+    if (spoofed || scannerDisabled(sc, Game.now)) return;
+    if (Game.now - sc.lastDetectAt < CFG.detectCooldownMs) return;
+    const inCone = coneTiles(sc).some(t => t.x === Game.player.x && t.y === Game.player.y)
+      || (sc.x === Game.player.x && sc.y === Game.player.y);
+    if (!inCone) return;
+    sc.lastDetectAt = Game.now;
+    Game.alarms.push({x: sc.x, y: sc.y, until: Game.now + 700});
+    Game.shake = 9; Game.flash = 160; Game.hitStopUntil = Game.now + 120;
+    burst(Game.player.x, Game.player.y, COL.red, 24);
+    floater(Game.player.x, Game.player.y, "DETECTED +35%", COL.red);
+    AudioSys.sfx("alarm");
+    toast("⚠ SCANNER LOCK — +35% TRACE", true);
+    addTrace(CFG.scannerTrace, "Trace reached 100%. A scanner locked onto you.");
+  });
+}
+function updateEnemies(dtMs){
+  Game.enemyAcc += dtMs;
+  const stepMs = Game.level.stepMs;
+  while (Game.enemyAcc >= stepMs){
+    Game.enemyAcc -= stepMs;
+    Game.scanners.forEach(scannerStep);
+  }
+  checkDetection();
+}
+
+/* ---------------- particles / floaters ---------------- */
+function burst(gx, gy, color, n){
+  for (let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2, sp = 40 + Math.random()*160;
+    Game.particles.push({x:(gx+.5)*TILE, y:(gy+.5)*TILE, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+      life: 350+Math.random()*350, max: 700, color, r: 2+Math.random()*3});
+  }
+}
+function floater(gx, gy, text, color){
+  Game.floaters.push({x:(gx+.5)*TILE, y:gy*TILE, text, color, life:1200});
+}
+function updateFx(dtMs){
+  Game.particles = Game.particles.filter(p=>{ p.life -= dtMs; p.x += p.vx*dtMs/1000; p.y += p.vy*dtMs/1000; p.vx *= .96; p.vy *= .96; return p.life > 0; });
+  Game.floaters = Game.floaters.filter(f=>{ f.life -= dtMs; f.y -= 22*dtMs/1000; return f.life > 0; });
+  Game.alarms = Game.alarms.filter(a=>a.until > Game.now);
+  if (Game.shake > 0) Game.shake = Math.max(0, Game.shake - dtMs*0.03);
+  if (Game.flash > 0) Game.flash = Math.max(0, Game.flash - dtMs);
+}
+
+/* ---------------- 6. INPUT ---------------- */
+const held = new Set();
+function dirFromKey(k){
+  switch(k){
+    case "ArrowUp": case "w": case "W": return {x:0,y:-1};
+    case "ArrowDown": case "s": case "S": return {x:0,y:1};
+    case "ArrowLeft": case "a": case "A": return {x:-1,y:0};
+    case "ArrowRight": case "d": case "D": return {x:1,y:0};
+    default: return null;
+  }
+}
+window.addEventListener("keydown", e=>{
+  if (e.repeat) return; // repeated keydown must not queue extra actions
+  const d = dirFromKey(e.key);
+  if (d){ e.preventDefault(); if (Game.phase === "playing" && !Game.paused){ tryMove(d.x, d.y); } held.add(e.key); return; }
+  if (e.key === " "){ e.preventDefault(); AudioSys.init(); useSpoof(); }
+  else if (e.key === "e" || e.key === "E"){ useDash(); }
+  else if (e.key === "m" || e.key === "M"){ toggleMuteUI(); }
+  else if (e.key === "p" || e.key === "P"){ togglePause(); }
+  else if (e.key === "Enter"){
+    if (Game.phase === "menu") startGame();
+    else if (Game.phase === "level") continueLevel();
+    else if (Game.phase === "over" || Game.phase === "win") startGame();
+  }
+});
+window.addEventListener("keyup", e=>held.delete(e.key));
+// Held-key smooth movement: one step per cooldown while a direction is held.
+setInterval(()=>{
+  if (Game.phase !== "playing" || Game.paused || held.size === 0) return;
+  for (const k of held){ const d = dirFromKey(k); if (d){ tryMove(d.x, d.y); break; } }
+}, 50);
+function bindBtn(id, fn){
+  const el = document.getElementById(id);
+  el.addEventListener("click", ()=>{ AudioSys.init(); fn(); });
+  el.addEventListener("touchstart", e=>{ e.preventDefault(); AudioSys.init(); fn(); }, {passive:false});
+}
+bindBtn("spoofBtn", useSpoof);
+bindBtn("dashBtn", useDash);
+bindBtn("muteBtn", toggleMuteUI);
+document.querySelectorAll("#dpad button[data-dir]").forEach(b=>{
+  const [dx, dy] = b.dataset.dir.split(",").map(Number);
+  const go = e=>{ e.preventDefault(); AudioSys.init(); if (dx||dy) tryMove(dx,dy); };
+  b.addEventListener("click", go);
+  b.addEventListener("touchstart", go, {passive:false});
+});
+// Swipe on the stage.
+let swipeStart = null;
+const stage = document.getElementById("stage");
+stage.addEventListener("touchstart", e=>{ const t = e.changedTouches[0]; swipeStart = {x:t.clientX, y:t.clientY}; }, {passive:true});
+stage.addEventListener("touchend", e=>{
+  if (!swipeStart) return;
+  const t = e.changedTouches[0], dx = t.clientX - swipeStart.x, dy = t.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  AudioSys.init();
+  if (Math.abs(dx) > Math.abs(dy)) tryMove(Math.sign(dx), 0); else tryMove(0, Math.sign(dy));
+}, {passive:true});
+document.addEventListener("visibilitychange", ()=>{
+  if (document.hidden && Game.phase === "playing" && !Game.paused) togglePause(true);
+});
+window.addEventListener("blur", ()=>{ if (Game.phase === "playing" && !Game.paused) togglePause(true); });
+window.addEventListener("resize", ()=>{ /* canvas is CSS-scaled; logical size fixed at 720 — no relayout needed */ });
+function togglePause(force){
+  if (Game.phase !== "playing") return;
+  Game.paused = (force === true) ? true : !Game.paused;
+  if (Game.paused) toast("PAUSED — press P to resume");
+}
+function toggleMuteUI(){
+  AudioSys.init();
+  const m = AudioSys.toggleMute();
+  document.getElementById("muteBtn").textContent = m ? "🔇" : "🔊";
+}
+
+/* ---------------- 7. RENDERING ---------------- */
+const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+function lerp(a, b, t){ return a + (b - a) * t; }
+function draw(){
+  ctx.save();
+  ctx.clearRect(0, 0, W, W);
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, W);
+  if (Game.shake > 0) ctx.translate((Math.random()-.5)*Game.shake, (Math.random()-.5)*Game.shake);
+  if (!Game.parsed) { ctx.restore(); return; }
+  const t = Game.now;
+  // Floor + grid
+  for (let y=0;y<GRID;y++) for (let x=0;x<GRID;x++){
+    ctx.fillStyle = isWall(x,y) ? COL.wall : COL.floor;
+    ctx.fillRect(x*TILE, y*TILE, TILE, TILE);
+    if (!isWall(x,y)){
+      ctx.strokeStyle = COL.grid; ctx.lineWidth = 1;
+      ctx.strokeRect(x*TILE+.5, y*TILE+.5, TILE-1, TILE-1);
+    } else {
+      ctx.strokeStyle = COL.wallEdge; ctx.lineWidth = 2;
+      ctx.strokeRect(x*TILE+2, y*TILE+2, TILE-4, TILE-4);
+    }
+  }
+  // Exit port
+  const ex = Game.parsed.exit, open = Game.fragsGot >= 3;
+  ctx.save();
+  ctx.translate((ex.x+.5)*TILE, (ex.y+.5)*TILE);
+  ctx.strokeStyle = open ? COL.green : COL.dim; ctx.lineWidth = 3;
+  const pulse = 1 + Math.sin(t/300)*0.08;
+  ctx.globalAlpha = open ? .9 : .45;
+  ctx.beginPath(); ctx.arc(0, 0, 24*pulse, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 14*pulse, 0, Math.PI*2); ctx.stroke();
+  ctx.fillStyle = open ? COL.green : "#3A5A5E";
+  ctx.font = "bold 13px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(open ? "EXIT" : "LOCK", 0, 0);
+  ctx.restore();
+  // Fragments
+  Game.parsed.frags.forEach(f=>{
+    if (f.taken) return;
+    const cx=(f.x+.5)*TILE, cy=(f.y+.5)*TILE, bob = Math.sin(t/280 + f.x)*4;
+    ctx.save(); ctx.shadowColor = COL.green; ctx.shadowBlur = 16;
+    ctx.fillStyle = COL.green; ctx.beginPath();
+    for (let i=0;i<6;i++){ const a = Math.PI/3*i - Math.PI/2;
+      const px = cx + Math.cos(a)*16, py = cy + bob + Math.sin(a)*16;
+      i===0 ? ctx.moveTo(px,py) : ctx.lineTo(px,py); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = "#06210F"; ctx.font = "bold 10px monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText("API", cx, cy + bob);
+  });
+  // Caches
+  Game.parsed.caches.forEach(c=>{
+    if (c.taken) return;
+    const cx=(c.x+.5)*TILE, cy=(c.y+.5)*TILE;
+    ctx.save(); ctx.shadowColor = COL.amber; ctx.shadowBlur = 10;
+    ctx.fillStyle = COL.amber; ctx.fillRect(cx-8, cy-8, 16, 16); ctx.restore();
+    ctx.fillStyle = "#241500"; ctx.font = "bold 11px monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText("$", cx, cy+1);
+  });
+  // Terminal
+  const term = Game.level.terminal;
+  if (term){
+    const cx=(term.x+.5)*TILE, cy=(term.y+.5)*TILE;
+    ctx.save();
+    ctx.shadowColor = Game.terminalUsed ? "#223" : COL.cyan; ctx.shadowBlur = Game.terminalUsed ? 0 : 12;
+    ctx.strokeStyle = Game.terminalUsed ? "#33555C" : COL.cyan; ctx.lineWidth = 2.5;
+    ctx.strokeRect(cx-17, cy-17, 34, 34);
+    ctx.fillStyle = Game.terminalUsed ? "#33555C" : COL.cyan;
+    ctx.font = "bold 12px monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(Game.terminalUsed ? "OFF" : ">_T", cx, cy);
+    ctx.restore();
+  }
+  // Firewalls — pulse: active = solid amber diamond + "!" ; inactive = hollow + countdown bar
+  Game.firewalls.forEach(f=>{
+    const cx=(f.x+.5)*TILE, cy=(f.y+.5)*TILE, active = firewallActive(f, t);
+    const phase = ((t/1000 + f.phase) % 2);
+    const frac = active ? phase : phase - 1; // 0..1 progress to next state change
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(Math.PI/4);
+    if (active){
+      ctx.shadowColor = COL.amber; ctx.shadowBlur = 18;
+      ctx.fillStyle = COL.amber; ctx.fillRect(-15,-15,30,30);
+      ctx.shadowBlur = 0; ctx.fillStyle = "#241500";
+      ctx.fillRect(-4,-4,8,8);
+    } else {
+      ctx.strokeStyle = COL.amber; ctx.globalAlpha = .55; ctx.lineWidth = 2;
+      ctx.strokeRect(-15,-15,30,30);
+    }
+    ctx.restore();
+    // next-state bar under the tile
+    ctx.fillStyle = "rgba(255,181,71,.25)"; ctx.fillRect(cx-16, cy+22, 32, 4);
+    ctx.fillStyle = active ? COL.amber : COL.green;
+    ctx.fillRect(cx-16, cy+22, 32 * Math.min(1, Math.max(0, frac)), 4);
+    ctx.fillStyle = active ? COL.amber : COL.green;
+    ctx.font = "bold 9px monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(active ? "HOT" : "SAFE", cx, cy-26);
+  });
+  // Scanner vision cones (under the scanners)
+  Game.scanners.forEach(sc=>{
+    if (scannerDisabled(sc, t)) return;
+    ctx.save();
+    coneTiles(sc).forEach(tile=>{
+      ctx.fillStyle = "rgba(255,42,84,.26)";
+      ctx.fillRect(tile.x*TILE+2, tile.y*TILE+2, TILE-4, TILE-4);
+      ctx.strokeStyle = "rgba(255,42,84,.5)"; ctx.lineWidth = 1;
+      ctx.strokeRect(tile.x*TILE+2.5, tile.y*TILE+2.5, TILE-5, TILE-5);
+    });
+    ctx.restore();
+  });
+  // Scanners — red triangles pointing along their facing
+  Game.scanners.forEach(sc=>{
+    const cx=(sc.x+.5)*TILE, cy=(sc.y+.5)*TILE, dis = scannerDisabled(sc, t);
+    const ang = Math.atan2(sc.face.y, sc.face.x);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+    ctx.shadowColor = dis ? "#223" : COL.red; ctx.shadowBlur = dis ? 0 : 16;
+    ctx.fillStyle = dis ? "#5A2A35" : COL.red;
+    ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-14, -15); ctx.lineTo(-8, 0); ctx.lineTo(-14, 15);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    // sweep ring while alarming
+    if (Game.alarms.some(a=>a.x===sc.x && a.y===sc.y)){
+      ctx.save(); ctx.strokeStyle = COL.red; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, 26 + ((t/40)%14), 0, Math.PI*2); ctx.stroke(); ctx.restore();
+    }
+    ctx.fillStyle = dis ? "#889" : "#FFD7DE"; ctx.font = "bold 9px monospace";
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(dis ? "OFF" : "SYS", cx, cy+26);
+  });
+  // Player — glowing cyan hexagon, smooth interpolation between tiles
+  const p = Game.player;
+  const k = Math.min(1, (t - p.lastMove) / CFG.moveCooldownMs);
+  const ease = 1 - Math.pow(1 - k, 3);
+  const px = lerp(p.px, p.x, ease), py = lerp(p.py, p.y, ease);
+  if (k >= 1){ p.px = p.x; p.py = p.y; }
+  const cx=(px+.5)*TILE, cy=(py+.5)*TILE;
+  const spoofed = t < Game.spoofUntil;
+  ctx.save();
+  ctx.globalAlpha = spoofed ? 0.35 + Math.sin(t/90)*0.12 : 1;
+  ctx.shadowColor = COL.cyan; ctx.shadowBlur = 22;
+  ctx.fillStyle = COL.cyan; ctx.beginPath();
+  for (let i=0;i<6;i++){ const a = Math.PI/3*i;
+    const hx = cx + Math.cos(a)*19, hy = cy + Math.sin(a)*19;
+    i===0 ? ctx.moveTo(hx,hy) : ctx.lineTo(hx,hy); }
+  ctx.closePath(); ctx.fill(); ctx.restore();
+  ctx.fillStyle = "#04222A"; ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = COL.cyan; ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI*2); ctx.fill();
+  // facing tick
+  ctx.strokeStyle = COL.cyan; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx + p.face.x*22, cy + p.face.y*22);
+  ctx.lineTo(cx + p.face.x*29, cy + p.face.y*29); ctx.stroke();
+  if (spoofed){
+    ctx.save(); ctx.strokeStyle = COL.cyan; ctx.globalAlpha = .8; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 26 + Math.sin(t/120)*3, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+  }
+  // Particles
+  Game.particles.forEach(pt=>{
+    ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+    ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  // Floaters
+  Game.floaters.forEach(f=>{
+    ctx.globalAlpha = Math.min(1, f.life/500);
+    ctx.fillStyle = f.color; ctx.font = "bold 13px monospace"; ctx.textAlign="center";
+    ctx.fillText(f.text, f.x, f.y);
+  });
+  ctx.globalAlpha = 1;
+  // Detection flash
+  if (Game.flash > 0){
+    ctx.fillStyle = `rgba(255,42,84,${(Game.flash/160)*0.22})`;
+    ctx.fillRect(0, 0, W, W);
+  }
+  // Paused banner
+  if (Game.paused){
+    ctx.fillStyle = "rgba(4,8,10,.72)"; ctx.fillRect(0, 0, W, W);
+    ctx.fillStyle = COL.cyan; ctx.font = "bold 30px monospace"; ctx.textAlign="center";
+    ctx.fillText("‖ PAUSED", W/2, W/2 - 8);
+    ctx.fillStyle = COL.text; ctx.font = "15px monospace";
+    ctx.fillText("press P or tap the stage to resume", W/2, W/2 + 24);
+  }
+  ctx.restore();
+}
+
+/* ---------------- 8. UI ---------------- */
+const $ = id => document.getElementById(id);
+function show(id){
+  ["startScreen","levelScreen","overScreen","winScreen"].forEach(s=>$(s).classList.add("hidden"));
+  if (id) $(id).classList.remove("hidden");
+}
+let toastTimer = null;
+function toast(msg, warn){
+  const el = $("toast");
+  el.textContent = msg; el.classList.toggle("warn", !!warn); el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove("show"), 1800);
+}
+function updateHUD(){
+  $("hudLevel").textContent = (Game.levelIdx+1) + " / 3";
+  $("hudFrag").textContent = Game.fragsGot + " / 3";
+  $("hudTime").textContent = fmtTime(Game.timeMs);
+  $("hudScore").textContent = Game.score;
+  $("hudTraceVal").textContent = Math.round(Game.trace) + "%";
+  const bar = $("traceBar");
+  bar.style.width = Math.round(Game.trace) + "%";
+  bar.style.background = Game.trace >= 70 ? COL.red : Game.trace >= 40 ? COL.amber : COL.green;
+  const sp = $("hudSpoof"), da = $("hudDash");
+  const spoofLeft = Math.max(0, Game.spoofReadyAt - Game.now);
+  const spoofActive = Game.now < Game.spoofUntil;
+  sp.textContent = spoofActive ? "ACTIVE " + ((Game.spoofUntil - Game.now)/1000).toFixed(1) + "s"
+    : spoofLeft > 0 ? "CD " + (spoofLeft/1000).toFixed(1) + "s" : "READY";
+  sp.className = "cd" + (spoofLeft === 0 && !spoofActive ? " ready" : "");
+  const dashLeft = Math.max(0, Game.dashReadyAt - Game.now);
+  da.textContent = dashLeft > 0 ? "CD " + (dashLeft/1000).toFixed(1) + "s" : "READY";
+  da.className = "cd" + (dashLeft === 0 ? " ready" : "");
+  $("spoofBtn").disabled = spoofLeft > 0 || Game.phase !== "playing";
+  $("dashBtn").disabled = dashLeft > 0 || Game.phase !== "playing";
+}
+function startGame(){
+  AudioSys.init();
+  Game.resetRun();
+  Game.loadLevel(0);
+  Game.phase = "playing"; Game.paused = false;
+  show(null); $("hud").classList.add("on");
+  if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) $("dpad").classList.add("on");
+  toast("BREACH INITIALIZED — COLLECT 3 API FRAGMENTS");
+}
+function continueLevel(){
+  Game.loadLevel(Game.levelIdx + 1);
+  Game.phase = "playing"; Game.paused = false;
+  show(null);
+  toast(LEVELS[Game.levelIdx].name);
+}
+$("startBtn").addEventListener("click", startGame);
+$("levelBtn").addEventListener("click", continueLevel);
+$("rebootBtn").addEventListener("click", startGame);
+$("againBtn").addEventListener("click", startGame);
+$("shareBtn").addEventListener("click", async ()=>{
+  const rank = rankFor(Game.score, Game.maxTrace, Game.timeMs);
+  const text = `I escaped the sandbox in ROGUE AI — score ${Game.score}, ${fmtTime(Game.timeMs)}, max trace ${Math.round(Game.maxTrace)}%, rank: ${rank}. Can you beat it? #RogueAI`;
+  const note = $("shareNote");
+  try {
+    await navigator.clipboard.writeText(text);
+    note.textContent = "✓ Copied — paste it on X.";
+  } catch(e){
+    // Clipboard API unavailable (permissions / non-secure context): show the text instead.
+    note.textContent = "Clipboard blocked — copy manually: " + text;
+  }
+});
+stage.addEventListener("click", ()=>{ if (Game.paused) Game.paused = false; });
+
+/* ---------------- 9. MAIN LOOP (fixed-dt logic, rAF render) ---------------- */
+let lastTs = 0, lastClockTs = 0;
+// The game clock freezes while paused: cooldowns, firewall phase and
+// detection timers must not advance during a pause (P0 fix). The clock
+// uses the uncapped rAF delta so a throttled background tab cannot jump it.
+function updateClock(ts){
+  if (!lastClockTs) lastClockTs = ts;
+  const dt = ts - lastClockTs; lastClockTs = ts;
+  if (Game.paused) Game.pausedMs += dt;
+  Game.now = ts - Game.pausedMs;
+}
+function loop(ts){
+  requestAnimationFrame(loop);
+  if (!lastTs) lastTs = ts;
+  let dt = Math.min(100, ts - lastTs); lastTs = ts;
+  updateClock(ts);
+  if (Game.phase === "playing" && !Game.paused){
+    if (Game.now < Game.hitStopUntil) dt = 0; // brief hit-stop freezes logic, not rendering
+    if (dt > 0){
+      Game.timeMs += dt; Game.levelTimeMs += dt;
+      updateEnemies(dt);
+      updateFx(dt);
+      // Trace decays slowly once the heat is off — rewards clean movement.
+      if (Game.trace > 0 && Game.now - Game.lastDetectMs > CFG.traceDecayDelayMs)
+        Game.trace = Math.max(0, Game.trace - CFG.traceDecayPerSec * dt / 1000);
+      if (Game.demo) demoStep();
+    }
+  } else if (Game.phase === "menu" || Game.phase === "level"){
+    updateFx(dt);
+  }
+  draw();
+  if (Game.phase !== "menu") updateHUD();
+}
+requestAnimationFrame(loop);
+// Idle attract mode behind the start screen: level 1 rendered, scanners patrol.
+Game.loadLevel(0); Game.phase = "menu";
+
+/* ---------------- 10. AUTOPILOT (demo / video capture) ---------------- */
+function bfsPath(sx, sy, tx, ty){
+  // BFS over floor tiles, avoiding walls, ACTIVE firewalls, and tiles that are
+  // currently inside a scanner cone (except the target itself — the driver
+  // waits at the edge until the target clears). Falls back to the plain
+  // shortest path when no cone-free route exists, so the driver never stalls
+  // for lack of a path. Re-planned every step, so the threat snapshot stays fresh.
+  const key = (x,y)=>x+","+y;
+  const search = (avoidThreat)=>{
+    const prev = new Map(), q = [[sx,sy]], seen = new Set([key(sx,sy)]);
+    while (q.length){
+      const [x,y] = q.shift();
+      if (x===tx && y===ty){
+        const path = []; let k = key(tx,ty);
+        while (k !== key(sx,sy)){ const [px,py] = k.split(",").map(Number); path.unshift([px,py]); k = prev.get(k); }
+        return path;
+      }
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{
+        const nx=x+dx, ny=y+dy, nk=key(nx,ny);
+        if (seen.has(nk) || isWall(nx,ny)) return;
+        const fw = firewallAt(nx,ny);
+        if (fw && firewallActive(fw, Game.now)) return;
+        if (avoidThreat && !(nx===tx && ny===ty) && tileThreatened(nx,ny)) return;
+        seen.add(nk); prev.set(nk, key(x,y)); q.push([nx,ny]);
+      });
+    }
+    return null;
+  };
+  return search(true) || search(false);
+}
+function tileThreatened(x, y){
+  // Would standing on (x,y) put the player inside an active scanner cone?
+  if (Game.now < Game.spoofUntil) return false;
+  return Game.scanners.some(sc=>{
+    if (scannerDisabled(sc, Game.now)) return false;
+    return coneTiles(sc).some(t=>t.x===x && t.y===y) || (sc.x===x && sc.y===y);
+  });
+}
+let demoLast = 0;
+function demoStep(){
+  if (Game.now - demoLast < 170) return;
+  demoLast = Game.now;
+  const target = Game.fragsGot < 3
+    ? Game.parsed.frags.find(f=>!f.taken)
+    : Game.parsed.exit;
+  if (!target) return;
+  const path = bfsPath(Game.player.x, Game.player.y, target.x, target.y);
+  if (!path || !path.length) return;
+  const [nx, ny] = path[0];
+  if (tileThreatened(nx, ny) && Game.now >= Game.spoofReadyAt){ useSpoof(); return; }
+  if (tileThreatened(nx, ny)){
+    // Wait out the patrol instead of walking into a cone.
+    if (Game.now >= Game.dashReadyAt && path.length >= 2 && !tileThreatened(path[1][0], path[1][1])){ useDash(); }
+    // If the cone has swept onto our tile while we wait, step aside to any
+    // safe floor tile instead of standing in it (we re-route next tick).
+    if (tileThreatened(Game.player.x, Game.player.y)){
+      const esc = [[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dy])=>{
+        const ex = Game.player.x+dx, ey = Game.player.y+dy;
+        if (Game.parsed.walls.has(ex+","+ey)) return false;
+        const fw = Game.firewalls.find(f=>f.x===ex && f.y===ey);
+        if (fw && firewallActive(fw, Game.now)) return false;
+        return !tileThreatened(ex, ey);
+      });
+      if (esc) tryMove(esc[0], esc[1]);
+    }
+    return;
+  }
+  tryMove(nx - Game.player.x, ny - Game.player.y);
+}
+
+/* ---------------- 11. QA HOOKS (headless tests drive these) ---------------- */
+window.__ROGUE__ = {
+  Game, CFG, LEVELS, parseMap, bfsPath, firewallActive, coneTiles, tileThreatened,
+  startGame, continueLevel, tryMove, useSpoof, useDash, addTrace,
+  setTrace(v){ Game.trace = v; },
+  teleport(x, y){ Game.player.x = x; Game.player.y = y; Game.player.px = x; Game.player.py = y; },
+  state(){ return { phase: Game.phase, level: Game.levelIdx+1, x: Game.player.x, y: Game.player.y,
+    frags: Game.fragsGot, score: Game.score, trace: Game.trace, maxTrace: Game.maxTrace,
+    timeMs: Game.timeMs, spoofReadyAt: Game.spoofReadyAt, dashReadyAt: Game.dashReadyAt,
+    scanners: Game.scanners.map(s=>({x:s.x,y:s.y,mode:s.mode,face:{...s.face}})),
+    firewalls: Game.firewalls.map(f=>({x:f.x,y:f.y,active:firewallActive(f, Game.now)})) }; },
+  runSelfTests(){
+    const R = []; const ok = (name, cond, info)=>R.push({name, pass: !!cond, info: info || ""});
+    // Map integrity: 12x12, reachable fragments/exit/terminal/caches (BFS, no enemies).
+    LEVELS.forEach((lv, i)=>{
+      ok(`L${i+1} grid 12x12`, lv.map.length === 12 && lv.map.every(r=>r.length === 12));
+      const saved = Game.parsed; Game.parsed = parseMap(lv);
+      const s = Game.parsed.start, ex = Game.parsed.exit;
+      const reach = (tx,ty)=>{ const seen = new Set([s.x+","+s.y]), q=[[s.x,s.y]];
+        while(q.length){ const [x,y]=q.shift(); if(x===tx&&y===ty) return true;
+          [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{ const nx=x+dx, ny=y+dy;
+            if(!seen.has(nx+","+ny) && !isWall(nx,ny)){ seen.add(nx+","+ny); q.push([nx,ny]); } }); }
+        return false; };
+      ok(`L${i+1} 3 fragments reachable`, lv.map.join("").match(/F/g).length === 3 &&
+        Game.parsed.frags.every(f=>reach(f.x,f.y)));
+      ok(`L${i+1} exit reachable`, reach(ex.x, ex.y));
+      ok(`L${i+1} terminal reachable`, reach(lv.terminal.x, lv.terminal.y));
+      ok(`L${i+1} caches reachable`, Game.parsed.caches.every(c=>reach(c.x,c.y)));
+      ok(`L${i+1} firewalls on floor`, lv.firewalls.every(f=>!Game.parsed.walls.has(f.x+","+f.y)));
+      Game.parsed = saved;
+    });
+    // Cooldown math: spoof 1.5s/4s, dash 5s.
+    ok("spoof dur 1500ms", CFG.spoofDurMs === 1500);
+    ok("spoof cd 4000ms", CFG.spoofCdMs === 4000);
+    ok("dash cd 5000ms", CFG.dashCdMs === 5000);
+    ok("scanner trace 35", CFG.scannerTrace === 35);
+    ok("firewall trace 15", CFG.firewallTrace === 15);
+    // Vision cone: 2 tiles, wall-blocked.
+    Game.loadLevel(0);
+    const sc = Game.scanners[0];
+    ok("cone length <= 2", coneTiles(sc).length <= 2);
+    ok("3 scanner modes present", new Set(LEVELS.flatMap(l=>l.scanners.map(s=>s.mode))).size >= 3);
+    // Patrol trajectories are genuinely distinct (P0 fix): fixed holds its
+    // post and sweeps its cone; alternating ping-pongs; predictive moves.
+    const traj = {};
+    [0,1,2].forEach(li=>{
+      Game.loadLevel(li);
+      Game.scanners.forEach(sc=>{
+        const seen = new Set(), faces = new Set(), start = sc.x+","+sc.y;
+        for (let i=0;i<10;i++){ scannerStep(sc); seen.add(sc.x+","+sc.y); faces.add(sc.face.x+","+sc.face.y); }
+        const o = traj[sc.mode] || (traj[sc.mode] = {moved:false, faces:0, held:false});
+        if (seen.size > 1) o.moved = true;
+        o.faces = Math.max(o.faces, faces.size);
+        if (seen.size === 1 && seen.has(start)) o.held = true;
+      });
+    });
+    ok("fixed sentry holds post + sweeps cone", traj.fixed && traj.fixed.held && traj.fixed.faces >= 3, JSON.stringify(traj.fixed));
+    ok("alternating patrol moves", traj.alternating && traj.alternating.moved, JSON.stringify(traj.alternating));
+    ok("predictive patrol moves", traj.predictive && traj.predictive.moved, JSON.stringify(traj.predictive));
+    // Pause freezes the game clock (P0 fix): deadlines must not advance
+    // while paused, and the clock must resume from where it froze.
+    const savedPausedMs = Game.pausedMs, savedLastClock = lastClockTs, savedPaused = Game.paused;
+    Game.pausedMs = 0; lastClockTs = 0; Game.paused = false;
+    updateClock(1000);
+    ok("clock runs when unpaused", Game.now === 1000, "now=" + Game.now);
+    Game.paused = true;
+    updateClock(1016); updateClock(1032);
+    ok("pause freezes Game.now", Game.now === 1000, "now=" + Game.now + " pausedMs=" + Game.pausedMs);
+    Game.paused = false;
+    updateClock(1048);
+    ok("clock resumes after pause", Game.now === 1016, "now=" + Game.now);
+    Game.pausedMs = savedPausedMs; lastClockTs = savedLastClock; Game.paused = savedPaused;
+    return R;
+  }
+};
+// URL params: ?demo=1 autopilot · ?shot=level2|over staged screenshots (victory
+// comes from real play only — no staged win state) · ?autotest=1 self-test dump
+const params = new URLSearchParams(location.search);
+if (params.get("autotest") === "1"){
+  window.addEventListener("load", ()=>{
+    const R = window.__ROGUE__.runSelfTests();
+    const el = document.getElementById("qa-results");
+    el.style.display = "block";
+    el.textContent = R.map(r=>`${r.pass ? "PASS" : "FAIL"} ${r.name}${r.info ? " — " + r.info : ""}`).join("\n");
+    console.log("ROGUE_SELFTEST " + JSON.stringify(R));
+  });
+}
+if (params.get("demo") === "1"){
+  window.addEventListener("load", ()=>{ Game.demo = true; startGame(); });
+}
+if (params.get("shot")){
+  const shot = params.get("shot");
+  window.addEventListener("load", ()=>{
+    startGame();
+    if (shot === "level2"){ Game.loadLevel(1); Game.fragsGot = 1; }
+    if (shot === "over"){ Game.score = 1200; Game.maxTrace = 100; Game.trace = 100; gameOver("Trace reached 100%. The system found you."); }
+  });
+}
+</script>
+</body>
+</html>
